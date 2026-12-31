@@ -31,26 +31,11 @@ function selectAvatarColor(el) {
     document.querySelectorAll('.color-dot').forEach(d => d.classList.remove('selected'));
     el.classList.add('selected'); playerShirtColor = parseInt(el.getAttribute('data-color'));
     if (playerRig) setRigShirtColor(playerRig, playerShirtColor);
+    if (typeof broadcastMyState === 'function') broadcastMyState(true);
 }
 
-function selectAvatarType(el) {
-    document.querySelectorAll('.mascot-pill').forEach(p => p.classList.remove('selected'));
-    el.classList.add('selected');
-    playerAvatarType = normalizeAvatarType(el.getAttribute('data-avatar'));
-    if (scene && playerRig) {
-        if (playerRig.chatTimer) { clearTimeout(playerRig.chatTimer); playerRig.chatTimer = null; }
-        scene.remove(playerRig.root);
-        disposeObject3D(playerRig.root);
-        playerRig = createArticulatedHumanoid({
-            avatarType: playerAvatarType,
-            shirtColor: playerShirtColor, pantsColor: 0x1e293b,
-            isPlayer: true, labelName: playerName, labelRole: playerRole
-        });
-        playerRig.root.position.copy(charState.pos);
-        scene.add(playerRig.root);
-        updatePlayerNameTag();
-        broadcastMyState(true);
-    }
+function selectAvatarType() {
+    playerAvatarType = 'blank';
 }
 
 function setPlayerRole(newRole, notify = true) {

@@ -368,7 +368,7 @@ function animate() {
         }
         if (playerRig.chatBubble) playerRig.chatBubble.visible = false;
 
-        const eyeH = (charState.action === 'SIT') ? 1.08 : (charState.action === 'MEDITATE' ? 0.82 : 1.24);
+        const eyeH = (charState.action === 'SIT') ? 1.10 : (charState.action === 'MEDITATE' ? 0.86 : 1.19);
         const forwardOffsetX = -Math.sin(camYaw) * 0.14;
         const forwardOffsetZ = -Math.cos(camYaw) * 0.14;
         const eyeX = charState.pos.x + forwardOffsetX;
@@ -387,7 +387,7 @@ function animate() {
         if (playerRig.chatBubble) playerRig.chatBubble.visible = !!playerRig.chatBubbleActive;
 
         const targetLookX = charState.pos.x;
-        const targetLookY = charState.pos.y + charState.jumpY + 1.22;
+        const targetLookY = charState.pos.y + charState.jumpY + 1.15;
         const targetLookZ = charState.pos.z;
 
         const destX = charState.pos.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;

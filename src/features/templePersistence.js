@@ -12,7 +12,6 @@ export function saveUserProgress() {
         const data = {
             playerName: typeof window.playerName === 'string' ? window.playerName : undefined,
             shirtColor: typeof window.playerShirtColor === 'number' ? window.playerShirtColor : undefined,
-            avatarType: typeof window.playerAvatarType === 'string' ? window.playerAvatarType : undefined,
             bowCount: typeof window.bowCount === 'number' ? window.bowCount : 0,
             malaCount: typeof window.malaCount === 'number' ? window.malaCount : 0,
             woodfishCount: typeof window.woodfishCount === 'number' ? window.woodfishCount : 0,
@@ -37,12 +36,6 @@ export function initPersistence() {
                 const dot = document.querySelector(`.color-dot[data-color="${hexStr}"]`);
                 if (dot && typeof window.selectAvatarColor === 'function') {
                     window.selectAvatarColor(dot);
-                }
-            }
-            if (typeof saved.avatarType === 'string') {
-                const pill = document.querySelector(`.mascot-pill[data-avatar="${saved.avatarType}"]`);
-                if (pill && typeof window.selectAvatarType === 'function') {
-                    window.selectAvatarType(pill);
                 }
             }
             if (typeof saved.bowCount === 'number') {
@@ -97,14 +90,7 @@ export function initPersistence() {
             return res;
         };
     }
-    if (typeof window.selectAvatarType === 'function') {
-        const origType = window.selectAvatarType;
-        window.selectAvatarType = function (...args) {
-            const res = origType.apply(this, args);
-            saveUserProgress();
-            return res;
-        };
-    }
+    // Color selection sync handled cleanly; avatarType is unified blank figure
     const nameInput = document.getElementById('player-name-input');
     if (nameInput) {
         nameInput.addEventListener('change', () => {

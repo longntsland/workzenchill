@@ -28,8 +28,8 @@ const myJoinedAt = Date.now();
 let playerName = 'Thành Long';
 let currentRoomId = 'phongchinh';
 let playerRole = 'guest'; // Mặc định luôn là guest
-let playerShirtColor = 0x2563eb;
-let playerAvatarType = 'cat'; // 'cat' | 'fox' | 'panda' | 'bot'
+let playerShirtColor = 0xf5f5f4;
+let playerAvatarType = 'blank';
 let isSharedLinkSession = false;
 
 // Quản lý Target Member khi Host click

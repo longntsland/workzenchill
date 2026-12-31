@@ -613,9 +613,8 @@ function handleNetworkMessage(topic, data) {
         let rp = remotePlayers[data.id];
         if (!rp) {
             const rig = createArticulatedHumanoid({
-                avatarType: data.avatarType || 'cat',
-                shirtColor: data.color || 0x059669,
-                pantsColor: 0x1e293b,
+                avatarType: 'blank',
+                shirtColor: typeof data.color === 'number' ? data.color : 0xf5f5f4,
                 isPlayer: false,
                 labelName: data.name,
                 labelRole: data.role
@@ -659,22 +658,6 @@ function handleNetworkMessage(topic, data) {
         rp.joinedAt = data.joinedAt || rp.joinedAt;
         rp.isSpeaking = !!data.isSpeaking;
         rp.lastSeen = Date.now();
-
-        const incomingType = normalizeAvatarType(data.avatarType);
-        if (rp.rig.avatarType !== incomingType) {
-            if (rp.rig.chatTimer) { clearTimeout(rp.rig.chatTimer); rp.rig.chatTimer = null; }
-            scene.remove(rp.rig.root);
-            disposeObject3D(rp.rig.root);
-            rp.rig = createArticulatedHumanoid({
-                avatarType: incomingType,
-                shirtColor: data.color || 0x059669,
-                pantsColor: 0x1e293b,
-                isPlayer: false,
-                labelName: data.name,
-                labelRole: data.role
-            });
-            scene.add(rp.rig.root);
-        }
 
         if (typeof data.color === 'number') {
             setRigShirtColor(rp.rig, data.color);
