@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- Tiêu chuẩn loại bỏ lỗi nhúng YouTube 153 -->
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>Đi chùa sau những giờ họp căng thẳng</title>
+    <!-- Google Fonts chuẩn ATVNCG: Big Shoulders Display & Be Vietnam Pro -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&family=Big+Shoulders+Display:wght@700;800;900&family=Cinzel:wght@500;700&display=swap">
+    <link rel="stylesheet" href="./styles/main.css">
+    <!-- Three.js CDN + CSS3DRenderer -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/renderers/CSS3DRenderer.js"></script>
+    <!-- MQTT Realtime Client CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mqtt/4.3.7/mqtt.min.js"></script>
+    <!-- Mozilla PDF.js CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <script>
+        if (window.pdfjsLib) {
+            pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+        }
+    </script>
+</head>
+<body>
+    <!-- LỚP CSS3D: chứa trình phát YouTube & Google Drive tách biệt để không xung đột DOM -->
+    <div id="css3d-layer">
+        <div id="tv-youtube-container">
+            <div id="yt-player-wrap"><div id="yt-player-mount"></div></div>
+            <div id="gdrive-player-wrap" style="display:none;"></div>
+        </div>
+    </div>
+    <div id="webgl-canvas-container"></div>
+    <div id="emoji-layer"></div>
+
+    <video id="projector-video" playsinline webkit-playsinline></video>
+    <video id="device-video-player" playsinline webkit-playsinline preload="auto"></video>
+    <video id="webrtc-remote-video" playsinline webkit-playsinline autoplay muted></video>
+    <audio id="temple-chant-player" loop preload="auto" src="https://garchen.net/wp-content/uploads/2020/06/Amitabha-slow-mantra-rinpoche-alone.mp3"></audio>
+
+    <!-- BẢNG PHÁT BÀI HÁT THẦN CHÚ "OM AMI DEWA HRI" TRONG CHÙA -->
+    <div id="temple-mantra-box" style="position:fixed; bottom:0; right:0; width:1px; height:1px; opacity:0.001; pointer-events:none; overflow:hidden; z-index:-1; display:none;">
+        <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
+            <div style="font-size:0.76rem; font-weight:800; color:#fbbf24; display:flex; align-items:center; gap:5px;">
+                <span>🎵</span> <span>Om Ami Dewa Hri</span>
+            </div>
+            <button onclick="toggleTempleMantraCollapse()" style="background:rgba(255,255,255,0.1); border:none; color:#fde047; font-size:0.72rem; border-radius:6px; padding:2px 7px; cursor:pointer;" id="temple-mantra-toggle-btn">Thu gọn ▾</button>
+        </div>
+        <div id="temple-mantra-media-wrap" style="width:260px; height:146px; border-radius:8px; overflow:hidden; background:#000;">
+            <iframe id="temple-yt-iframe" width="260" height="146" src="" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen style="width:260px; height:146px; border:0; display:block;"></iframe>
+        </div>
+        <div id="temple-mantra-info" style="display:flex; justify-content:space-between; align-items:center; margin-top:6px; font-size:0.68rem; color:#cbd5e1;">
+            <span>A Di Đà Phật (Lặp lại)</span>
+            <button onclick="toggleSound()" class="dock-btn" style="padding:2px 7px; font-size:0.66rem; border-radius:6px;">🔊 Bật/Tắt Tiếng</button>
+        </div>
+    </div>
+
+    <input type="file" id="pdf-file-input" accept="application/pdf" style="display:none;" onchange="handlePdfFile(event)">
+    <input type="file" id="image-file-input" accept="image/*" style="display:none;" onchange="handleDeviceImageFile(event)">
+    <input type="file" id="video-file-input" accept="video/mp4,video/webm,video/ogg" style="display:none;" onchange="handleDeviceVideoFile(event)">
+
+    <!-- SẢNH CHỌN KHÔNG GIAN HOẶC ĐẶT TÊN KHI VÀO QUA LINK -->
+    <div id="gateway">
+        <h1>Hệ Thống Trực Tuyến Đa Không Gian</h1>
+        <p class="sub-desc" id="gateway-desc">Không gian 3D tương tác chung thời gian thực. Đặt tên hiển thị và mã phòng trước khi bước vào.</p>
+
+        <div class="profile-setup-box">
+            <div class="setup-field">
+                <div class="setup-field-row">
+                    <label>👤 Tên hiển thị:</label>
+                    <input type="text" id="player-name-input" value="Thành Long" maxlength="20" placeholder="Nhập tên của bạn...">
+                </div>
+            </div>
+
+            <div class="setup-field">
+                <div class="setup-field-row">
+                    <label>🚪 Mã / Tên Phòng:</label>
+                    <input type="text" id="room-name-input" value="phongchinh" maxlength="18" placeholder="vd: phonghop1, hoitruong1..." oninput="sanitizeRoomInput(this)">
+                    <button type="button" onclick="generateNewFreshRoomCode()" style="background:rgba(56,189,248,0.2); border:1px solid #38bdf8; color:#bae6fd; border-radius:8px; padding:4px 9px; font-size:0.72rem; font-weight:700; cursor:pointer; white-space:nowrap;" title="Tạo mã phòng mới tinh không chạy sẵn bất kỳ media nào">➕ Tạo phòng mới</button>
+                </div>
+                <div class="field-hint">* Phòng mới tạo sẽ hoàn toàn trống (không chạy bất kỳ media nào).</div>
+            </div>
+
+            <div class="color-row">
+                <span style="font-size:0.85rem; color:#94a3b8; font-weight:600;">🐾 Chọn linh vật:</span>
+                <div class="mascot-pills" id="avatar-type-picker">
+                    <button type="button" class="mascot-pill selected" data-avatar="cat" onclick="selectAvatarType(this)">🐱 Mèo</button>
+                    <button type="button" class="mascot-pill" data-avatar="fox" onclick="selectAvatarType(this)">🦊 Cáo</button>
+                    <button type="button" class="mascot-pill" data-avatar="panda" onclick="selectAvatarType(this)">🐼 Gấu trúc</button>
+                    <button type="button" class="mascot-pill" data-avatar="bot" onclick="selectAvatarType(this)">🤖 ZenBot</button>
+                </div>
+            </div>
+
+            <div class="color-row">
+                <span style="font-size:0.85rem; color:#94a3b8; font-weight:600;">🎨 Chọn màu áo:</span>
+                <div class="color-dots" id="color-picker">
+                    <div class="color-dot selected" style="background:#2563eb;" data-color="0x2563eb" onclick="selectAvatarColor(this)"></div>
+                    <div class="color-dot" style="background:#dc2626;" data-color="0xdc2626" onclick="selectAvatarColor(this)"></div>
+                    <div class="color-dot" style="background:#059669;" data-color="0x059669" onclick="selectAvatarColor(this)"></div>
+                    <div class="color-dot" style="background:#d97706;" data-color="0xd97706" onclick="selectAvatarColor(this)"></div>
+                </div>
+            </div>
+
+            <div id="invited-join-box">
+                <button class="g-btn" style="background: linear-gradient(135deg, #0284c7, #0369a1); font-size:1rem; padding:12px;" onclick="confirmJoinInvitedMeeting()">
+                    VÀO!
+                </button>
+            </div>
+        </div>
+
+        <div class="gateway-cards" id="normal-gateway-cards">
+            <div class="g-card" onclick="startAppWithMode('temple')">
+                <div>
+                    <h3>🏯 PAGODA</h3>
+                    <p>Lạy Phật, gõ mõ, thỉnh chuông, thả đèn hoa đăng &amp; tọa thiền thanh tịnh.</p>
+                </div>
+                <button class="g-btn">VÀO!</button>
+            </div>
+            <div class="g-card" onclick="startAppWithMode('meeting', 'meeting_room')">
+                <div>
+                    <h3>🔥 HELL</h3>
+                    <p>Phòng họp bàn gỗ óc chó &amp; Hội trường rèm nhung đỏ.</p>
+                </div>
+                <button class="g-btn" style="background: linear-gradient(135deg, #0284c7, #0369a1);">VÀO!</button>
+            </div>
+            <div class="g-card" onclick="startAppWithMode('meeting', 'cinema')">
+                <div>
+                    <h3>🎬 CINEMA</h3>
+                    <p>Rạp chiếu phim ghế da giật cấp &amp; đèn LED bậc thang.</p>
+                </div>
+                <button class="g-btn" style="background: linear-gradient(135deg, #dc2626, #991b1b);">VÀO!</button>
+            </div>
+            <div class="g-card" onclick="startAppWithMode('meeting', 'music_lounge')">
+                <div>
+                    <h3>🍸 BAR</h3>
+                    <p>Quả cầu disco lấp lánh, DJ, loa Line Array &amp; quẩy 7 điệu.</p>
+                </div>
+                <button class="g-btn" style="background: linear-gradient(135deg, #9333ea, #db2777);">VÀO!</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- HUD LAYER -->
+    <div class="hud-layer" id="hud">
+        <div class="top-bar">
+            <div class="brand-badge">
+                <div class="brand-title" id="hud-title">🏯 PAGODA</div>
+                <div class="brand-sub">
+                    <span class="net-status connecting" id="net-badge">🟡 Đang kết nối...</span>
+                    <span>Phòng: <strong id="hud-room-name" style="color:#38bdf8">phongchinh</strong> (<span id="peer-count-val">1</span> người)</span>
+                    <span class="role-pill guest" id="hud-role-badge">👤 Thành Viên</span>
+                </div>
+            </div>
+            <div class="top-actions">
+                <button class="glass-btn mobile-top-menu-btn" id="mobile-top-btn" onclick="toggleMobileTopMenu()" title="Mở danh mục tiện ích">⚙️ Tiện ích ▾</button>
+                <div class="top-actions-inner" id="top-actions-menu">
+                    <button class="glass-btn" id="btn-room-type" onclick="openRoomTypeModal(); closeMobileTopMenu();" title="Chủ phòng chọn loại không gian: HELL, Hội Trường, CINEMA hoặc BAR">🔥 Loại phòng: HELL ▾</button>
+                    <button class="glass-btn" id="btn-camera-pov" onclick="toggleCameraViewMode(); closeMobileTopMenu();" title="Đổi góc nhìn Thứ Nhất (POV) / Thứ Ba (Nhìn từ phía sau) [Phím V]">👁️ Góc nhìn: Thứ 3 (Sau lưng)</button>
+                    <button class="glass-btn" id="btn-graphics-quality" onclick="window.WorkZenFeatures?.cycleGraphicsQuality(); closeMobileTopMenu();" title="Chuyển chất lượng đồ họa (Cao / Trung bình / Thấp)">🖥️ Đồ họa: Cao</button>
+                    <button class="glass-btn" id="btn-ptt-mode" onclick="window.WorkZenFeatures?.togglePushToTalkMode(); closeMobileTopMenu();" title="Chế độ nhấn giữ phím T để nói (Push-to-Talk)">🎙️ Push-to-Talk: Tắt</button>
+                    <button class="glass-btn" id="btn-lantern-wish" onclick="window.WorkZenFeatures?.openLanternModal(); closeMobileTopMenu();" title="Viết lời nguyện và thả đèn hoa đăng trên hồ sen">🏮 Thả Đèn Hoa Đăng</button>
+                    <button class="glass-btn" onclick="copyRoomLink(); closeMobileTopMenu();" title="Sao chép link gửi cho bạn bè">📋 Copy Link</button>
+                    <button class="glass-btn" id="btn-switch-space" onclick="toggleWorldSwitch(); closeMobileTopMenu();">🔥 Sang HELL</button>
+                    <button class="glass-btn" onclick="returnToGateway(); closeMobileTopMenu();">🚪 Sảnh</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="temple-stats-panel" id="temple-stats">
+            <div>🙏 Lạy Phật: <span class="val" id="hud-bows">0</span>/108</div>
+            <div>📿 Lần hạt: <span class="val" id="hud-mala">0</span>/108</div>
+            <div>🪵 Gõ mõ: <span class="val" id="hud-woodfish">0</span></div>
+            <div>🔔 Chuông: <span class="val" id="hud-bell">0</span></div>
+            <div>🏮 Hoa đăng: <span class="val" id="hud-lanterns">0</span></div>
+        </div>
+
+        <div class="meeting-video-sidebar" id="meeting-sidebar"></div>
+        <div class="toast" id="toast-msg">Chào mừng bạn gia nhập không gian!</div>
+
+        <!-- CỤM NÚT ẢO DI CHUYỂN -->
+        <div id="virtual-controls">
+            <div class="joy-base" id="joy-zone">
+                <div class="dpad-btn dpad-up" data-dir="w">▲</div>
+                <div class="dpad-btn dpad-down" data-dir="s">▼</div>
+                <div class="dpad-btn dpad-left" data-dir="a">◀</div>
+                <div class="dpad-btn dpad-right" data-dir="d">▶</div>
+                <div class="joy-stick" id="joy-stick"></div>
+            </div>
+        </div>
+
+        <!-- CỬA SỔ CHAT GỌN GÀNG -->
+        <div id="chat-panel">
+            <div id="chat-header">
+                <span>💬 Kênh Chat Trực Tuyến</span>
+                <span style="cursor:pointer;" onclick="toggleChatWindow()">✖</span>
+            </div>
+            <div id="chat-history"></div>
+            <div id="chat-input-row">
+                <input type="text" id="chat-input" placeholder="Nhập tin nhắn..." autocomplete="off">
+                <button id="chat-btn">Gửi</button>
+            </div>
+        </div>
+
+        <!-- THANH CÔNG CỤ DƯỚI ĐÁY -->
+        <div class="bottom-bar">
+            <div class="dock-toggles-row">
+                <button class="dock-toggle" id="dance-dock-toggle" onclick="toggleDanceDock()">🕺 7 Điệu Nhảy ▾</button>
+                <button class="dock-toggle" id="media-dock-toggle" onclick="toggleMediaDock()">🎛️ Âm thanh &amp; Trình chiếu ▾</button>
+                <button class="dock-toggle mobile-only-toggle" id="actions-dock-toggle" onclick="toggleActionsDock()">⚡ Tương tác ▾</button>
+            </div>
+            <div class="dock-group" id="dance-group">
+                <div class="action-dock" id="dock-dances"></div>
+            </div>
+            <div class="dock-group" id="media-group">
+                <div class="action-dock" id="dock-media"></div>
+            </div>
+            <div class="dock-group" id="actions-group">
+                <div class="action-dock" id="dock-actions"></div>
+            </div>
+            <div class="controls-hint">
+                WASD / Nút ảo: Đi bộ | Giữ Shift: Chạy nhanh | Kéo chuột: Xoay 360° | V: Góc Nhìn 1/3 | F: Nhìn Màn Hình | T: Giữ để nói (PTT)
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CHỌN LOẠI PHÒNG (4 KHÔNG GIAN) -->
+    <div id="room-type-modal" onclick="if(event.target===this) closeRoomTypeModal()">
+        <div class="screen-modal-content" style="max-width: 720px;">
+            <button class="modal-close" onclick="closeRoomTypeModal()">×</button>
+            <h3 style="color:#fbbf24; font-family:var(--font-display); font-size:1.65rem; letter-spacing:1px; margin-bottom:4px;">🏛️ CHỌN KHÔNG GIAN PHÒNG 3D</h3>
+            <p style="font-size:0.78rem; color:#94a3b8;">Chủ phòng chuyển đổi tức thì giữa 4 không gian: <b>HELL</b>, <b>HỘI TRƯỜNG</b>, <b>CINEMA</b> và <b>BAR</b>.</p>
+
+            <div class="room-type-grid">
+                <div class="room-type-card selected-room-card" id="card-room-meeting" onclick="selectMeetingRoomType('meeting_room')">
+                    <img src="./assets/thumbs/meeting-room.jpg" alt="Phòng họp 3D" loading="lazy">
+                    <div class="room-type-card-body">
+                        <div class="room-type-card-title">
+                            <span>🔥 HELL (Phòng Họp)</span>
+                            <span style="font-size:0.68rem; background:rgba(56,189,248,0.22); color:#7dd3fc; padding:2px 7px; border-radius:6px;">Meeting</span>
+                        </div>
+                        <div class="room-type-card-desc">
+                            Tường ghi nhạt, thảm ghi đậm, bàn họp gỗ óc chó dài linh hoạt &amp; ghế xoay văn phòng hiện đại.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="room-type-card" id="card-room-auditorium" onclick="selectMeetingRoomType('auditorium')">
+                    <img src="./assets/thumbs/auditorium.jpg" alt="Hội trường 3D" loading="lazy">
+                    <div class="room-type-card-body">
+                        <div class="room-type-card-title">
+                            <span>🏛️ HỘI TRƯỜNG LỚN</span>
+                            <span style="font-size:0.68rem; background:rgba(250,204,21,0.22); color:#fde047; padding:2px 7px; border-radius:6px;">Auditorium</span>
+                        </div>
+                        <div class="room-type-card-desc">
+                            Sàn gỗ óc chó, sân khấu rèm nhung đỏ đậm, bàn chủ tịch, bục phát biểu &amp; 78 ghế đại biểu.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="room-type-card" id="card-room-cinema" onclick="selectMeetingRoomType('cinema')">
+                    <div style="height:95px; background:linear-gradient(135deg, #090d16 0%, #450a0a 60%, #991b1b 100%); display:flex; align-items:center; justify-content:center; font-size:2.6rem; border-bottom:1px solid rgba(255,255,255,0.1);">🎬🍿</div>
+                    <div class="room-type-card-body">
+                        <div class="room-type-card-title">
+                            <span>🎬 CINEMA (Rạp Phim)</span>
+                            <span style="font-size:0.68rem; background:rgba(239,68,68,0.25); color:#fca5a5; padding:2px 7px; border-radius:6px;">Cinema</span>
+                        </div>
+                        <div class="room-type-card-desc">
+                            Rạp chiếu phim tối giản ánh sáng, đèn LED hắt bậc thang cam ấm, vách tiêu âm và ghế sofa da đỏ giật cấp kèm khay bắp nước.
+                        </div>
+                    </div>
+                </div>
+
+                <div class="room-type-card" id="card-room-music" onclick="selectMeetingRoomType('music_lounge')">
+                    <div style="height:95px; background:linear-gradient(135deg, #0f172a 0%, #581c87 50%, #db2777 100%); display:flex; align-items:center; justify-content:center; font-size:2.6rem; border-bottom:1px solid rgba(255,255,255,0.1);">🍸🪩</div>
+                    <div class="room-type-card-body">
+                        <div class="room-type-card-title">
+                            <span>🍸 BAR (Video &amp; Disco)</span>
+                            <span style="font-size:0.68rem; background:rgba(219,39,119,0.25); color:#f9a8d4; padding:2px 7px; border-radius:6px;">Bar Lounge</span>
+                        </div>
+                        <div class="room-type-card-desc">
+                            Quả cầu gương disco lấp lánh rực rỡ, đèn LED neon cyberpunk, bục DJ mixer, đèn Laser và sàn nhảy quẩy 7 điệu.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL QUẢN LÝ THÀNH VIÊN -->
+    <div id="member-action-modal" onclick="if(event.target===this) closeMemberActionModal()">
+        <div class="screen-modal-content" style="max-width: 420px; padding: 24px;">
+            <button class="modal-close" onclick="closeMemberActionModal()">×</button>
+            <h3 style="color:#38bdf8; font-size:1.15rem; margin-bottom:6px;" id="target-member-name">Quản Lý Thành Viên</h3>
+            <p style="font-size:0.78rem; color:#94a3b8; margin-bottom:18px;">Chọn hành động bạn muốn thực hiện đối với thành viên này:</p>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                <button class="g-btn" style="background: linear-gradient(135deg, #d97706, #b45309); padding:10px;" onclick="executeTransferHost()">
+                    👑 Chỉ Định Làm Chủ Phòng
+                </button>
+                <button class="g-btn" style="background: linear-gradient(135deg, #ef4444, #b91c1c); padding:10px;" onclick="executeKickMember()">
+                    🚫 Kick Khỏi Phòng Họp
+                </button>
+                <button class="glass-btn" style="justify-content:center; padding:9px; border-radius:12px;" onclick="closeMemberActionModal()">
+                    Đóng
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL CHỌN NGUỒN TRÌNH CHIẾU -->
+    <div id="screen-source-modal" onclick="if(event.target===this) closeScreenModal()">
+        <div class="screen-modal-content">
+            <button class="modal-close" onclick="closeScreenModal()">×</button>
+            <h3 style="color:#fbbf24; font-family:var(--font-display); font-size:1.6rem; letter-spacing:1px; margin-bottom:2px;">👑 BẢNG ĐIỀU KHIỂN MÀN HÌNH GẮN TƯỜNG</h3>
+            <p style="font-size:0.78rem; color:#94a3b8;">Chọn nguồn phát trực tuyến hoặc tài liệu từ thiết bị của bạn</p>
+
+            <div style="background: rgba(30, 41, 59, 0.85); border: 1.5px solid #ef4444; border-radius: 14px; padding: 13px; margin-top: 12px; text-align: left;">
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px;">
+                    <strong style="color: #f87171; font-size: 0.9rem;">🔗 Dán Link YouTube hoặc Google Drive</strong>
+                    <span style="font-size: 0.68rem; color: #38bdf8; background: rgba(56,189,248,0.15); padding: 2px 7px; border-radius: 6px;">YouTube &amp; GDrive Video</span>
+                </div>
+                <div style="display: flex; gap: 6px;">
+                    <input type="text" id="youtube-url-input" placeholder="Dán link YouTube (youtu.be/...) hoặc Google Drive (drive.google.com/file/d/...)" style="flex: 1; background: #0f172a; border: 1px solid #475569; border-radius: 8px; padding: 9px 12px; color: #fff; font-size: 0.82rem; outline: none;">
+                    <button onclick="playMediaUrlFromInput()" style="background: linear-gradient(135deg, #ef4444, #dc2626); color: white; border: none; padding: 9px 16px; border-radius: 8px; font-weight: 700; cursor: pointer; white-space: nowrap;">▶ Phát</button>
+                </div>
+                <div style="font-size: 0.68rem; color: #94a3b8; margin-top: 5px;">
+                    * Với Google Drive: hãy bật quyền <b>"Bất kỳ ai có đường liên kết đều có thể xem"</b>.
+                </div>
+            </div>
+
+            <div class="source-grid" style="grid-template-columns: 1fr 1fr; gap: 9px; margin-top: 10px;">
+                <div class="source-card" onclick="document.getElementById('video-file-input').click()">
+                    <div class="source-icon">🎬</div>
+                    <div class="source-title">Video từ Thiết Bị</div>
+                    <div style="font-size:0.7rem; color:#94a3b8;">Chọn file video MP4 / WebM trong máy để phát trực tiếp lên TV</div>
+                </div>
+                <div class="source-card" onclick="document.getElementById('image-file-input').click()">
+                    <div class="source-icon">🖼️</div>
+                    <div class="source-title">Ảnh từ Thiết Bị</div>
+                    <div style="font-size:0.7rem; color:#94a3b8;">Tải ảnh poster, sơ đồ, báo cáo từ máy để chiếu lên màn hình</div>
+                </div>
+                <div class="source-card" onclick="document.getElementById('pdf-file-input').click()">
+                    <div class="source-icon">📊</div>
+                    <div class="source-title">Slide PDF / PowerPoint</div>
+                    <div style="font-size:0.7rem; color:#94a3b8;">Tải file PDF bài thuyết trình để lật từng trang mượt mà</div>
+                </div>
+                <div class="source-card" onclick="startScreenShare()">
+                    <div class="source-icon">💻</div>
+                    <div class="source-title">Chia Sẻ Màn Hình</div>
+                    <div style="font-size:0.7rem; color:#94a3b8;">Chiếu trực tiếp cửa sổ làm việc hoặc slide từ máy tính</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MALA MODAL -->
+    <div id="mala-modal" onclick="if(event.target===this) closeMalaModal()">
+        <div class="mala-container">
+            <button class="modal-close" onclick="closeMalaModal()">×</button>
+            <h3 style="color:#fbbf24; font-family:'Cinzel',serif; margin-bottom:6px;">TRÀNG HẠT TĨNH TÂM</h3>
+            <div class="mala-wheel" id="mala-wheel-dom" onclick="advanceMala()">
+                <div class="mala-center-btn">
+                    <span style="font-size:0.72rem; color:#fde68a;">NIỆM PHẬT</span>
+                    <strong style="font-size:1.7rem; font-family:'Cinzel',serif;" id="modal-mala-val">0</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL THẢ ĐÈN HOA ĐĂNG (TÍNH NĂNG MỚI) -->
+    <div id="lantern-modal" onclick="if(event.target===this) window.WorkZenFeatures?.closeLanternModal()" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.78); backdrop-filter:blur(12px); display:none; justify-content:center; align-items:center; z-index:2150; padding:12px;">
+        <div class="mala-container" style="max-width:420px; border-color:#f59e0b;">
+            <button class="modal-close" onclick="window.WorkZenFeatures?.closeLanternModal()">×</button>
+            <h3 style="color:#fbbf24; font-family:var(--font-display); font-size:1.6rem; letter-spacing:1px; margin-bottom:6px;">🏮 THẢ ĐÈN HOA ĐĂNG CẦU AN</h3>
+            <p style="font-size:0.78rem; color:#d6d3d1; margin-bottom:14px;">Viết lời cầu chúc an lành để thả đèn sen lung linh trôi trên mặt hồ chùa:</p>
+            <input type="text" id="lantern-wish-input" maxlength="80" placeholder="VD: Cầu mong công việc hanh thông, tâm an trí sáng..." style="width:100%; background:rgba(15,23,42,0.85); border:1px solid #f59e0b; border-radius:10px; padding:10px 12px; color:#fef3c7; font-size:0.86rem; outline:none; margin-bottom:14px;">
+            <button class="g-btn" onclick="window.WorkZenFeatures?.releaseLanternFromModal()">✨ Thả Đèn Lên Hồ Sen</button>
+        </div>
+    </div>
+
+    <!-- MODULAR APPLICATION SCRIPTS -->
+    <script src="./src/core/state.js"></script>
+    <script src="./src/audio/audioManager.js"></script>
+    <script src="./src/avatar/humanoid.js"></script>
+    <script src="./src/network/realtime.js"></script>
+    <script src="./src/worlds/templeWorld.js"></script>
+    <script src="./src/worlds/meetingRooms.js"></script>
+    <script src="./src/media/mediaManager.js"></script>
+    <script src="./src/ui/hudAndControls.js"></script>
+    <script src="./src/engine/engine.js"></script>
+    <!-- ES MODULE ENHANCEMENTS (God Rays, Đèn Hoa Đăng, Graphics Quality, Push-to-Talk, Persistence) -->
+    <script type="module" src="./src/main.js"></script>
+</body>
+</html>
