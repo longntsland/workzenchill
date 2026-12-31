@@ -2,6 +2,8 @@
 
 Ứng dụng web 3D đa không gian thời gian thực (*PAGODA, HELL/Phòng họp, Hội trường, CINEMA, BAR*) viết bằng Three.js, CSS3DRenderer, MQTT, WebRTC và PDF.js.
 
+- **Trang web trực tuyến (GitHub Pages)**: https://longntsland.github.io/workzenchill/
+
 ## Cấu trúc thư mục
 
 ```text
