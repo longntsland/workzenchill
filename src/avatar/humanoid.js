@@ -4,7 +4,7 @@
 
 const BLANK_PELVIS_Y = 0.49;
 const DEFAULT_AVATAR_COLOR = 0xf5f5f4;
-const ARM_BIND_SPLAY = 0.39; // ~22.3° A-pose tự nhiên giống mẫu
+const ARM_BIND_SPLAY = 0.42; // ~24° A-pose tự nhiên giống ảnh mẫu, tách thoáng khỏi hông
 const LEG_BIND_SPLAY = 0.10; // ~5.7° dáng đứng vững giống mẫu
 
 let _cachedBlankBodyGeo = null;
@@ -201,20 +201,16 @@ function _getBindEndpoints() {
 
 const _BIND_PTS = _getBindEndpoints();
 
-// Trường SDF tổng thể cho 1 khối thân-tay-chân liền mạch (đối xứng X)
-function _evalBlankBodySDF(px, py, pz) {
+// Đánh giá khoảng cách từng bộ phận SDF (dùng chung cho tạo lưới & phân bổ skin weights tuyệt đối chính xác)
+function _evalBlankPartSDFs(px, py, pz) {
     const ax = Math.abs(px);
     const bp = _BIND_PTS;
-
-    // 1. Thân liền khối (thuôn nở nhẹ từ vai xuống hông, hơi dẹt tự nhiên theo trục Z)
     const torsoZ = pz * 1.18;
-    let dTorso = _sdRoundCone(ax, py, torsoZ, 0.0, 0.485, 0.0, 0.0, 0.805, 0.0, 0.154, 0.118);
 
-    // Đệm vai bo tròn chuyển tiếp mềm sang 2 cánh tay (không bị gãy cạnh vai)
+    const dTorsoMain = _sdRoundCone(ax, py, torsoZ, 0.0, 0.485, 0.0, 0.0, 0.805, 0.0, 0.154, 0.118);
     const dShoulderBridge = _sdRoundCone(ax, py, torsoZ, 0.0, 0.812, 0.0, bp.armStartX * 0.96, bp.armStartY, 0.0, 0.088, 0.062);
-    dTorso = _smin(dTorso, dShoulderBridge, 0.055);
+    const dTorso = _smin(dTorsoMain, dShoulderBridge, 0.055);
 
-    // 2. Cánh tay thuôn nở mềm từ vai (r=0.056) xuống đầu bàn tay bo tròn (r=0.072)
     const dArm = _sdRoundCone(
         ax, py, pz,
         bp.armStartX, bp.armStartY, 0.0,
@@ -222,7 +218,6 @@ function _evalBlankBodySDF(px, py, pz) {
         0.055, 0.072
     );
 
-    // 3. Chân trụ dày liền mạch thuôn nở nhẹ xuống bàn chân bo tròn (r=0.076 -> r=0.095)
     const dLeg = _sdRoundCone(
         ax, py, pz,
         bp.legStartX, bp.legStartY, 0.0,
@@ -230,8 +225,15 @@ function _evalBlankBodySDF(px, py, pz) {
         0.076, 0.094
     );
 
+    return { dTorso, dArm, dLeg };
+}
+
+// Trường SDF tổng thể cho 1 khối thân-tay-chân liền mạch (đối xứng X)
+function _evalBlankBodySDF(px, py, pz) {
+    const { dTorso, dArm, dLeg } = _evalBlankPartSDFs(px, py, pz);
+
     // Hợp nhất liền khối mềm bằng polynomial smooth-min (đường nách & háng cong mịn như tượng đất sét)
-    let d = _smin(dTorso, dArm, 0.048);
+    let d = _smin(dTorso, dArm, 0.046);
     d = _smin(d, dLeg, 0.050);
 
     // Gọt phẳng nhẹ đế chân chạm sàn y = 0 với mép bo mềm
@@ -253,7 +255,7 @@ function _evalSDFGrad(x, y, z, out) {
     out[2] = dz / len;
 }
 
-// Tính skinIndex (4 xương) và skinWeight (4 trọng số) mượt cho từng đỉnh lưới
+// Tính skinIndex (4 xương) và skinWeight (4 trọng số) dựa trên SDF từng bộ phận (0 kéo dính hông/sườn)
 // Bone indices:
 // 0: pelvis, 1: torso, 2: neck,
 // 3: leftShoulder, 4: leftElbow, 5: rightShoulder, 6: rightElbow,
@@ -261,64 +263,36 @@ function _evalSDFGrad(x, y, z, out) {
 function _computeVertexSkinning(x, y, z) {
     const bp = _BIND_PTS;
     const w = new Float32Array(11);
-
-    // Khung tham chiếu thân & hông
-    const torsoSeg = _distToSegment(x, y, z, 0, 0.49, 0, 0, 0.84, 0);
-    const torsoFactor = _smoothstep(0.45, 0.68, y);
-
-    // Độ gần tay (theo phía trái/phải của X)
     const side = x < 0 ? -1 : 1;
-    const armUpper = _distToSegment(
-        x, y, z,
-        side * bp.armStartX, bp.armStartY, 0,
-        side * bp.armMidX, bp.armMidY, 0
-    );
-    const armLower = _distToSegment(
-        x, y, z,
-        side * bp.armMidX, bp.armMidY, 0,
-        side * bp.armEndX, bp.armEndY, 0
-    );
-    const armDist = Math.min(armUpper.dist, armLower.dist);
-
-    // Độ gần chân (theo phía trái/phải của X)
-    const legUpper = _distToSegment(
-        x, y, z,
-        side * bp.legStartX, bp.legStartY, 0,
-        side * bp.legMidX, bp.legMidY, 0
-    );
-    const legLower = _distToSegment(
-        x, y, z,
-        side * bp.legMidX, bp.legMidY, 0,
-        side * bp.legEndX, bp.legEndY, 0.006
-    );
-    const legDist = Math.min(legUpper.dist, legLower.dist);
-
-    // 1. Phân tách vùng Tay vs Thân (mượt vùng vai/nách, tuyệt đối không kéo nhầm sườn hay tay kia)
     const ax = Math.abs(x);
-    const isArmRegion = _smoothstep(0.115, 0.175, ax) * _smoothstep(0.32, 0.46, y) * _smoothstep(0.06, -0.025, armDist - torsoSeg.dist * 0.92);
 
-    // 2. Phân tách vùng Chân vs Chậu (mượt vùng hông, tuyệt đối không kéo chân đối diện)
-    const isLegRegion = _smoothstep(0.52, 0.40, y) * _smoothstep(0.012, 0.048, ax);
+    const { dTorso, dArm, dLeg } = _evalBlankPartSDFs(x, y, z);
+    const torsoFactor = _smoothstep(0.46, 0.68, y);
 
-    // Trọng số phần tay
-    if (isArmRegion > 0.001) {
+    // 1. Vùng Tay: chỉ những đỉnh thực sự thuộc bề mặt cánh tay (dArm < dTorso và dArm < dLeg)
+    // Đảm bảo vùng hông/bụng có armWeight = 0 tuyệt đối!
+    const armVsBody = Math.min(dTorso, dLeg);
+    const armMask = _smoothstep(0.014, -0.014, dArm - armVsBody) * _smoothstep(0.020, 0.004, dArm);
+
+    // 2. Vùng Chân: chỉ những đỉnh thực sự thuộc chân cùng phía (dLeg < dTorso) và tách khe háng
+    const legMask = _smoothstep(0.024, -0.024, dLeg - dTorso) * _smoothstep(0.012, 0.044, ax) * (1.0 - armMask);
+
+    // 3. Phân bổ trọng số phần Tay (vai -> khuỷu)
+    if (armMask > 0.001) {
         const shIdx = side < 0 ? 3 : 5;
         const elIdx = side < 0 ? 4 : 6;
-        // Dọc trục cánh tay: 0 tại vai -> 1 tại bàn tay
         const armFull = _distToSegment(
             x, y, z,
             side * bp.armStartX, bp.armStartY, 0,
             side * bp.armEndX, bp.armEndY, 0
         );
-        const elbowBlend = _smoothstep(0.36, 0.64, armFull.t);
-        w[shIdx] = isArmRegion * (1.0 - elbowBlend);
-        w[elIdx] = isArmRegion * elbowBlend;
+        const elbowBlend = _smoothstep(0.42, 0.58, armFull.t);
+        w[shIdx] = armMask * (1.0 - elbowBlend);
+        w[elIdx] = armMask * elbowBlend;
     }
 
-    // Trọng số phần chân
-    const remainAfterArm = Math.max(0, 1.0 - isArmRegion);
-    const legWeight = remainAfterArm * isLegRegion;
-    if (legWeight > 0.001) {
+    // 4. Phân bổ trọng số phần Chân (hông -> gối)
+    if (legMask > 0.001) {
         const hipIdx = side < 0 ? 7 : 9;
         const kneeIdx = side < 0 ? 8 : 10;
         const legFull = _distToSegment(
@@ -326,13 +300,13 @@ function _computeVertexSkinning(x, y, z) {
             side * bp.legStartX, bp.legStartY, 0,
             side * bp.legEndX, bp.legEndY, 0.006
         );
-        const kneeBlend = _smoothstep(0.36, 0.64, legFull.t);
-        w[hipIdx] = legWeight * (1.0 - kneeBlend);
-        w[kneeIdx] = legWeight * kneeBlend;
+        const kneeBlend = _smoothstep(0.40, 0.60, legFull.t);
+        w[hipIdx] = legMask * (1.0 - kneeBlend);
+        w[kneeIdx] = legMask * kneeBlend;
     }
 
-    // Trọng số phần thân & chậu còn lại
-    const coreWeight = Math.max(0, remainAfterArm - legWeight);
+    // 5. Trọng số phần thân & chậu còn lại
+    const coreWeight = Math.max(0, 1.0 - armMask - legMask);
     w[0] += coreWeight * (1.0 - torsoFactor);
     w[1] += coreWeight * torsoFactor;
 
@@ -1148,10 +1122,10 @@ function applyBowPoseToRig(rig, timer = 0, elapsed = 0, delta = 0.016) {
     dampEuler(rig.torso.rotation, 0.64 * bowCurve, 0, 0, 12, delta);
     dampEuler(rig.head.rotation, 0.22 * bowCurve, 0, 0, 12, delta);
 
-    dampEuler(rig.leftShoulder.rotation, -0.88 * bowCurve - 0.04, 0.32 * bowCurve, -0.26, 12, delta);
-    dampEuler(rig.leftElbow.rotation, -1.10 * bowCurve - 0.08, 0, 0, 12, delta);
-    dampEuler(rig.rightShoulder.rotation, -0.88 * bowCurve - 0.04, -0.32 * bowCurve, 0.26, 12, delta);
-    dampEuler(rig.rightElbow.rotation, -1.10 * bowCurve - 0.08, 0, 0, 12, delta);
+    dampEuler(rig.leftShoulder.rotation, -0.78 * bowCurve - 0.04, 0.30 * bowCurve, -0.24, 12, delta);
+    dampEuler(rig.leftElbow.rotation, -0.76 * bowCurve - 0.06, 0, 0, 12, delta);
+    dampEuler(rig.rightShoulder.rotation, -0.78 * bowCurve - 0.04, -0.30 * bowCurve, 0.24, 12, delta);
+    dampEuler(rig.rightElbow.rotation, -0.76 * bowCurve - 0.06, 0, 0, 12, delta);
 
     dampEuler(rig.leftHip.rotation, -0.06 * bowCurve, 0, -LEG_BIND_SPLAY, 12, delta);
     dampEuler(rig.leftKnee.rotation, 0.12 * bowCurve, 0, 0, 12, delta);
@@ -1170,10 +1144,10 @@ function applyGasshoPoseToRig(rig, timer = 0, elapsed = 0, delta = 0.016) {
     dampEuler(rig.torso.rotation, 0.08 + breath, 0, 0, 12, delta);
     dampEuler(rig.head.rotation, 0.12 + breath * 0.5, 0, 0, 12, delta);
 
-    dampEuler(rig.leftShoulder.rotation, -0.92, 0.42, -0.22, 14, delta);
-    dampEuler(rig.leftElbow.rotation, -1.26, 0, 0, 14, delta);
-    dampEuler(rig.rightShoulder.rotation, -0.92, -0.42, 0.22, 14, delta);
-    dampEuler(rig.rightElbow.rotation, -1.26, 0, 0, 14, delta);
+    dampEuler(rig.leftShoulder.rotation, -0.82, 0.36, -0.20, 14, delta);
+    dampEuler(rig.leftElbow.rotation, -0.88, 0, 0, 14, delta);
+    dampEuler(rig.rightShoulder.rotation, -0.82, -0.36, 0.20, 14, delta);
+    dampEuler(rig.rightElbow.rotation, -0.88, 0, 0, 14, delta);
 
     dampEuler(rig.leftHip.rotation, 0, 0, -LEG_BIND_SPLAY, 12, delta);
     dampEuler(rig.leftKnee.rotation, 0, 0, 0, 12, delta);
