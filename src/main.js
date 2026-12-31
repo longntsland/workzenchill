@@ -9,10 +9,10 @@ import {
     closeLanternModal,
     releaseLanternFromModal,
     startTempleEnhancementLoop
-} from './features/templeEnhancements.js?v=20261231-blank4';
-import { initGraphicsQuality, cycleGraphicsQuality } from './features/graphicsQuality.js?v=20261231-blank4';
-import { initPersistence } from './features/templePersistence.js?v=20261231-blank4';
-import { initVoiceAndChatUX, togglePushToTalkMode } from './features/voiceAndChatUX.js?v=20261231-blank4';
+} from './features/templeEnhancements.js?v=20261231-blank5';
+import { initGraphicsQuality, cycleGraphicsQuality } from './features/graphicsQuality.js?v=20261231-blank5';
+import { initPersistence } from './features/templePersistence.js?v=20261231-blank5';
+import { initVoiceAndChatUX, togglePushToTalkMode } from './features/voiceAndChatUX.js?v=20261231-blank5';
 
 window.WorkZenFeatures = {
     openLanternModal,

@@ -4,7 +4,7 @@
 
 const BLANK_PELVIS_Y = 0.49;
 const DEFAULT_AVATAR_COLOR = 0xf5f5f4;
-const ARM_BIND_SPLAY = 0.42; // ~24° A-pose tự nhiên giống ảnh mẫu, tách thoáng khỏi hông
+const ARM_BIND_SPLAY = 0.44; // ~25.2° A-pose tự nhiên giống ảnh mẫu, tách thoáng khỏi sườn/hông
 const LEG_BIND_SPLAY = 0.10; // ~5.7° dáng đứng vững giống mẫu
 
 let _cachedBlankBodyGeo = null;
@@ -171,7 +171,7 @@ const BLANK_RIG_COORDS = {
     pelvisY: BLANK_PELVIS_Y,       // 0.49
     torsoY: 0.63,                  // local +0.14 trên pelvis
     neckY: 0.895,                  // local +0.265 trên torso
-    shoulderX: 0.132,
+    shoulderX: 0.148,
     shoulderY: 0.795,              // local +0.165 trên torso
     upperArmLen: 0.195,
     forearmLen: 0.195,
@@ -232,9 +232,9 @@ function _evalBlankPartSDFs(px, py, pz) {
 function _evalBlankBodySDF(px, py, pz) {
     const { dTorso, dArm, dLeg } = _evalBlankPartSDFs(px, py, pz);
 
-    // Hợp nhất liền khối mềm bằng polynomial smooth-min (đường nách & háng cong mịn như tượng đất sét)
-    let d = _smin(dTorso, dArm, 0.046);
-    d = _smin(d, dLeg, 0.050);
+    // Hợp nhất liền khối mềm bằng polynomial smooth-min (vai/nách mượt, tuyệt đối không dính màng sườn)
+    let d = _smin(dTorso, dArm, 0.028);
+    d = _smin(d, dLeg, 0.048);
 
     // Gọt phẳng nhẹ đế chân chạm sàn y = 0 với mép bo mềm
     d = _smax(d, -py, 0.028);
@@ -519,6 +519,8 @@ function _buildSmoothBlankBodyGeometry() {
     const normals = new Float32Array(vCount * 3);
     const skinIndices = new Uint16Array(vCount * 4);
     const skinWeights = new Float32Array(vCount * 4);
+    const rawWeights = new Float32Array(vCount * 11);
+    const rawWeightsTmp = new Float32Array(vCount * 11);
     const grad = [0, 0, 0];
 
     for (let i = 0; i < vCount; i++) {
@@ -540,14 +542,53 @@ function _buildSmoothBlankBodyGeometry() {
         normals[i * 3 + 2] = grad[2];
 
         const sk = _computeVertexSkinning(px, py, pz);
-        skinIndices[i * 4] = sk.idx[0];
-        skinIndices[i * 4 + 1] = sk.idx[1];
-        skinIndices[i * 4 + 2] = sk.idx[2];
-        skinIndices[i * 4 + 3] = sk.idx[3];
-        skinWeights[i * 4] = sk.wt[0];
-        skinWeights[i * 4 + 1] = sk.wt[1];
-        skinWeights[i * 4 + 2] = sk.wt[2];
-        skinWeights[i * 4 + 3] = sk.wt[3];
+        for (let k = 0; k < 4; k++) {
+            if (sk.wt[k] > 0) rawWeights[i * 11 + sk.idx[k]] += sk.wt[k];
+        }
+    }
+
+    // 5. Làm mượt trọng số xương dọc theo bề mặt lưới (4 vòng Laplacian diffusion)
+    // Tránh tuyệt đối gãy tam giác ở nách/khuỷu/háng và không bao giờ lem qua khoảng trống
+    for (let pass = 0; pass < 4; pass++) {
+        for (let i = 0; i < vCount; i++) {
+            const nb = adj[i];
+            const nLen = nb.length;
+            const base = i * 11;
+            if (nLen === 0) {
+                for (let b = 0; b < 11; b++) rawWeightsTmp[base + b] = rawWeights[base + b];
+                continue;
+            }
+            const inv = 1.0 / nLen;
+            for (let b = 0; b < 11; b++) {
+                let sumNb = 0;
+                for (let j = 0; j < nLen; j++) sumNb += rawWeights[nb[j] * 11 + b];
+                rawWeightsTmp[base + b] = rawWeights[base + b] * 0.45 + (sumNb * inv) * 0.55;
+            }
+        }
+        rawWeights.set(rawWeightsTmp);
+    }
+
+    // Nén về top-4 xương/đỉnh và chuẩn hóa tổng trọng số = 1
+    for (let i = 0; i < vCount; i++) {
+        const base = i * 11;
+        const pairs = [];
+        for (let b = 0; b < 11; b++) {
+            const val = rawWeights[base + b];
+            if (val > 1e-5) pairs.push([b, val]);
+        }
+        pairs.sort((a, b) => b[1] - a[1]);
+        const top = pairs.slice(0, 4);
+        let sum = 0;
+        for (let k = 0; k < top.length; k++) sum += top[k][1];
+        if (sum < 1e-6) {
+            skinIndices[i * 4] = 0;
+            skinWeights[i * 4] = 1;
+        } else {
+            for (let k = 0; k < top.length; k++) {
+                skinIndices[i * 4 + k] = top[k][0];
+                skinWeights[i * 4 + k] = top[k][1] / sum;
+            }
+        }
     }
 
     // Đảm bảo chiều quấn tam giác luôn hướng ra ngoài theo pháp tuyến giải tích
