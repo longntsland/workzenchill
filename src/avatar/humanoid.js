@@ -369,11 +369,11 @@ function createArticulatedHumanoid(config = {}) {
     // 8. Hào quang Thiền & vòng Mic nói chuyện
     const halo = new THREE.Mesh(
         new THREE.TorusGeometry(0.32, 0.015, 12, 32),
-        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.85 })
+        new THREE.MeshBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0 })
     );
     halo.position.set(0, 1.56, 0);
     halo.rotation.x = Math.PI / 2;
-    halo.visible = false;
+    halo.visible = true;
     root.add(halo);
 
     const micRing = new THREE.Mesh(
@@ -524,9 +524,10 @@ function lerpVal(a, b, t) {
     return a + (b - a) * t;
 }
 
-function applyIdlePoseToRig(rig, elapsed, delta, handRaised) {
+function applyIdlePoseToRig(rig, elapsed = 0, delta = 0.016, handRaised = false) {
     if (!rig) return;
     setRigPropVisible(rig, 'none');
+    if (rig.halo) rig.halo.material.opacity = 0;
     const breath = Math.sin(elapsed * 2.1);
     const sway = Math.sin(elapsed * 1.15);
 
@@ -554,9 +555,10 @@ function applyIdlePoseToRig(rig, elapsed, delta, handRaised) {
     pinRigFeetToGround(rig);
 }
 
-function applyWalkRunPoseToRig(rig, elapsed, delta, moveMag, isRunning, turnBank, handRaised) {
+function applyWalkRunPoseToRig(rig, elapsed = 0, delta = 0.016, moveMag = 1, isRunning = false, turnBank = 0, handRaised = false) {
     if (!rig) return;
     setRigPropVisible(rig, 'none');
+    if (rig.halo) rig.halo.material.opacity = 0;
 
     const freq = isRunning ? 11.2 : 7.6;
     const phase = elapsed * freq;
@@ -611,7 +613,7 @@ function applyRaisedHandOverlay(rig, elapsed, alpha = 1) {
     preventArmHeadCollision(rig);
 }
 
-function applyJumpOverlay(rig, jumpY, jumpVel, delta) {
+function applyJumpOverlay(rig, jumpY = 0, jumpVel = 0, delta = 0.016) {
     if (!rig) return;
     const tuck = Math.max(0, Math.min(1, jumpY * 1.1));
     if (jumpY > 0.015) {
@@ -629,9 +631,10 @@ function applyJumpOverlay(rig, jumpY, jumpVel, delta) {
     }
 }
 
-function applySittingPoseToRig(rig, elapsed, delta, handRaised) {
+function applySittingPoseToRig(rig, elapsed = 0, delta = 0.016, handRaised = false) {
     if (!rig) return;
     setRigPropVisible(rig, 'none');
+    if (rig.halo) rig.halo.material.opacity = 0;
     const breath = Math.sin(elapsed * 2.0) * 0.015;
 
     dampVec3(rig.pelvis.position, 0, 0.43, 0, 12, delta);
@@ -655,10 +658,14 @@ function applySittingPoseToRig(rig, elapsed, delta, handRaised) {
     dampEuler(rig.rightFoot.rotation, 0, 0, 0, 14, delta);
 }
 
-function applyMeditatePoseToRig(rig, elapsed, delta) {
+function applyMeditatePoseToRig(rig, elapsed = 0, delta = 0.016) {
     if (!rig) return;
     setRigPropVisible(rig, 'none');
     const breath = Math.sin(elapsed * 1.35) * 0.018;
+    if (rig.halo) {
+        rig.halo.material.opacity = Math.min(0.85, (rig.halo.material.opacity || 0) + delta * 1.5);
+        rig.halo.position.y = 1.24 + breath * 0.8;
+    }
 
     dampVec3(rig.pelvis.position, 0, 0.19, 0, 10, delta);
     dampEuler(rig.pelvis.rotation, 0, 0, 0, 10, delta);
@@ -678,7 +685,7 @@ function applyMeditatePoseToRig(rig, elapsed, delta) {
     dampEuler(rig.rightKnee.rotation, 1.88, 0, 0, 12, delta);
 }
 
-function applyBowPoseToRig(rig, timer, elapsed, delta) {
+function applyBowPoseToRig(rig, timer = 0, elapsed = 0, delta = 0.016) {
     if (!rig) return;
     setRigPropVisible(rig, 'none');
     const p = Math.min(1, Math.max(0, timer || 0) / 1.8);
@@ -701,7 +708,7 @@ function applyBowPoseToRig(rig, timer, elapsed, delta) {
     pinRigFeetToGround(rig);
 }
 
-function applyGasshoPoseToRig(rig, timer, elapsed, delta) {
+function applyGasshoPoseToRig(rig, timer = 0, elapsed = 0, delta = 0.016) {
     if (!rig) return;
     setRigPropVisible(rig, 'none');
     const breath = Math.sin(elapsed * 1.8) * 0.014;
@@ -787,8 +794,9 @@ function triggerAvatarJump() {
     broadcastMyState(true);
 }
 
-function applyDanceAnimationToRig(rig, danceMode, t, dt) {
+function applyDanceAnimationToRig(rig, danceMode, t = 0, dt = 0.016) {
     if (!rig) return;
+    if (rig.halo) rig.halo.material.opacity = 0;
 
     if (danceMode === 'fan') setRigPropVisible(rig, 'fan');
     else if (danceMode === 'towel') setRigPropVisible(rig, 'towel');

@@ -6,12 +6,14 @@
 import { setInitialLanternCount } from './templeEnhancements.js';
 
 const STORAGE_KEY = 'wzc_profile_stats_v1';
+const AVATAR_COLOR_SCHEMA = 'blank_v1';
 
 export function saveUserProgress() {
     try {
         const data = {
             playerName: typeof window.playerName === 'string' ? window.playerName : undefined,
             shirtColor: typeof window.playerShirtColor === 'number' ? window.playerShirtColor : undefined,
+            avatarColorSchema: AVATAR_COLOR_SCHEMA,
             bowCount: typeof window.bowCount === 'number' ? window.bowCount : 0,
             malaCount: typeof window.malaCount === 'number' ? window.malaCount : 0,
             woodfishCount: typeof window.woodfishCount === 'number' ? window.woodfishCount : 0,
@@ -31,7 +33,7 @@ export function initPersistence() {
                 if (inp) inp.value = saved.playerName;
                 window.playerName = saved.playerName;
             }
-            if (typeof saved.shirtColor === 'number') {
+            if (saved.avatarColorSchema === AVATAR_COLOR_SCHEMA && typeof saved.shirtColor === 'number') {
                 const hexStr = '0x' + saved.shirtColor.toString(16).padStart(6, '0');
                 const dot = document.querySelector(`.color-dot[data-color="${hexStr}"]`);
                 if (dot && typeof window.selectAvatarColor === 'function') {
